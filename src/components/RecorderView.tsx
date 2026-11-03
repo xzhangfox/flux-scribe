@@ -2,12 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { Recorder } from '../lib/recorder'
 import { deleteDraft } from '../lib/drafts'
 import { clock } from '../lib/format'
+import { onAwake, rearm, type AwakeState } from '../lib/awake'
 import { IconPause, IconPlay, IconStop, IconTrash } from './icons'
 
 // Live recording: a radial waveform ringing the timer, pause / resume,
 // stop. Encoding to MP3 happens as you talk, so stopping is instant, and
 // what's recorded is saved every few seconds: leaving this screen by
 // accident (or the browser closing) keeps it as a recovered recording.
+// The screen is kept on while it records, and it says so.
 export function RecorderView({ onDone, onCancel }: { onDone: (blob: Blob, durationSec: number, draftId: string) => void; onCancel: () => void }) {
   const rec = useRef<Recorder | null>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -15,6 +17,8 @@ export function RecorderView({ onDone, onCancel }: { onDone: (blob: Blob, durati
   const [interrupted, setInterrupted] = useState(false)
   const [error, setError] = useState('')
   const [secs, setSecs] = useState(0)
+  const [awake, setAwake] = useState<AwakeState>('off')
+  useEffect(() => onAwake(setAwake), [])
 
   useEffect(() => {
     let raf = 0
@@ -111,6 +115,23 @@ export function RecorderView({ onDone, onCancel }: { onDone: (blob: Blob, durati
         </div>
       </div>
 
+      {state !== 'error' && state !== 'starting' && awake === 'on' && (
+        <p className="mt-4 flex items-center gap-1.5 text-xs text-muted" role="status">
+          <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+          </svg>
+          Screen stays on while recording
+        </p>
+      )}
+      {state !== 'error' && state !== 'starting' && awake === 'unavailable' && (
+        <div role="status" className="mt-4 max-w-sm">
+          <button type="button" onClick={rearm} className="glass rounded-2xl px-4 py-3 text-left text-xs leading-relaxed text-muted">
+            <span className="font-semibold text-white">This browser won’t keep the screen on by itself.</span> Tap here to try again — or set Auto-Lock to Never while you record (Settings → Display &amp; Brightness on iPhone and iPad), so the phone doesn’t lock and pause the microphone.
+          </button>
+        </div>
+      )}
+
       {interrupted && state !== 'error' && (
         <div className="glass mt-6 max-w-sm space-y-3 rounded-3xl border-primary/40 p-4">
           <p className="text-sm">The microphone was interrupted — by a call, another app, or Scribe leaving the screen. Everything up to now is saved.</p>
@@ -151,7 +172,7 @@ export function RecorderView({ onDone, onCancel }: { onDone: (blob: Blob, durati
         </div>
       )}
       <p className="mt-6 max-w-sm text-xs leading-relaxed text-muted">
-        Saved on this device as you go — three hours is about 43 MB. On a computer you can switch to other tabs and apps. On a phone, keep Scribe on screen (it stays awake): phones pause the microphone for web pages in the background.
+        Saved on this device as you go — three hours is about 43 MB. On a computer you can switch to other tabs and apps. On a phone or iPad, keep Scribe on screen — it keeps the screen on while recording: phones pause the microphone for web pages in the background or when they lock.
       </p>
     </div>
   )

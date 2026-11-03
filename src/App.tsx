@@ -14,6 +14,7 @@ import { prepareUpload } from './lib/convert'
 import { deleteDraft, draftAudio, listDrafts, type Draft } from './lib/drafts'
 import { indexDuration, indexFrames } from './lib/frames'
 import { askToNotify } from './lib/activity'
+import { keepAwake } from './lib/awake'
 import type { MeetingSummary } from './lib/types'
 
 type Route = { name: 'home' } | { name: 'record' } | { name: 'meeting'; id: string }
@@ -186,7 +187,12 @@ export default function App() {
             meetings={meetings}
             demo={guest}
             drafts={drafts.filter((d) => d.id !== pending?.draftId)}
-            onRecord={() => (guest ? setNeedsAccount(true) : go('/record'))}
+            onRecord={() => {
+              if (guest) return setNeedsAccount(true)
+              // (asked for in the tap itself: Safari keeps the screen on only then)
+              keepAwake('recording')
+              go('/record')
+            }}
             onUpload={upload}
             onOpen={(id) => go(`/m/${id}`)}
             onDelete={async (ids) => {

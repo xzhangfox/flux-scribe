@@ -1,11 +1,13 @@
 import { Mp3Writer, SAMPLE_RATE, resample } from './mp3'
 import { saveDraftPart, updateDraft, type Draft } from './drafts'
+import { keepAwake, letSleep, rearm } from './awake'
 
 // Microphone → mono float frames (AudioWorklet) → MP3 encoded on the fly,
 // so even a three-hour meeting never holds raw audio in memory (~14 MB an
 // hour). Every few seconds the new MP3 bytes are also saved as a draft, so
-// a closed tab or a crash loses at most those seconds. Exposes an
-// AnalyserNode for the live waveform.
+// a closed tab or a crash loses at most those seconds. The screen is kept
+// on throughout (src/lib/awake.ts). Exposes an AnalyserNode for the live
+// waveform.
 const WORKLET = `
 class Tap extends AudioWorkletProcessor {
   process(inputs) {
@@ -19,8 +21,6 @@ registerProcessor('scribe-tap', Tap)
 
 const SAVE_EVERY_MS = 5000
 const CONSTRAINTS: MediaStreamConstraints = { audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } }
-
-type WakeLock = { release: () => Promise<void> }
 
 export class Recorder {
   analyser!: AnalyserNode
@@ -36,7 +36,6 @@ export class Recorder {
   private paused = false
   private stopped = false
   private samples = 0
-  private wakeLock: WakeLock | null = null
   private draft: Draft
   private saving: Promise<void> = Promise.resolve()
   private timer = 0
@@ -51,6 +50,8 @@ export class Recorder {
   }
 
   async start() {
+    // (before anything is awaited: Safari keeps the screen on only when asked from the tap)
+    keepAwake('recording')
     this.stream = await navigator.mediaDevices.getUserMedia(CONSTRAINTS)
     if (this.stopped) return void this.stream.getTracks().forEach((t) => t.stop())
     // Ask for 16 kHz directly; browsers that ignore it get resampled below.
@@ -81,7 +82,7 @@ export class Recorder {
     this.ctx.onstatechange = () => this.check()
     document.addEventListener('visibilitychange', this.onVisible)
     this.timer = window.setInterval(() => this.save(), SAVE_EVERY_MS)
-    await this.holdScreen()
+    rearm()
   }
 
   private connect() {
@@ -131,18 +132,9 @@ export class Recorder {
     } catch {
       /* stays interrupted; the button lets them try again */
     }
-    await this.holdScreen()
+    // (from the "Continue recording" tap: the screen kept on again too)
+    rearm()
     this.check()
-  }
-
-  private async holdScreen() {
-    if (this.wakeLock || document.hidden) return
-    try {
-      this.wakeLock = (await (navigator as unknown as { wakeLock?: { request: (t: string) => Promise<WakeLock> } }).wakeLock?.request('screen')) ?? null
-      ;(this.wakeLock as unknown as EventTarget | null)?.addEventListener?.('release', () => (this.wakeLock = null))
-    } catch {
-      this.wakeLock = null
-    }
   }
 
   /** Appends the bytes encoded since the last save to the draft. */
@@ -207,7 +199,6 @@ export class Recorder {
     document.removeEventListener('visibilitychange', this.onVisible)
     if (this.node) this.node.port.onmessage = null
     this.stream?.getTracks().forEach((t) => t.stop())
-    this.wakeLock?.release().catch(() => {})
-    this.wakeLock = null
+    letSleep('recording')
   }
 }
