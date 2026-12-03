@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Logo } from './Logo'
+import { Launcher } from '../../flux-ui/Launcher'
 import { IconCheck } from './icons'
 import { enterGuest, signIn, type Auth } from '../lib/session'
 
@@ -29,6 +30,7 @@ export function SignIn({ onAuth }: { onAuth: (a: Auth) => void }) {
 
   return (
     <div className="relative grid min-h-dvh place-items-center overflow-hidden px-6 py-10">
+      <Launcher app="scribe" />
       <div className="breathe pointer-events-none absolute left-1/2 top-[18%] h-80 w-80 -translate-x-1/2 rounded-full bg-primary/15 blur-3xl" />
       <div className="fade-up relative w-full max-w-md">
         <div className="mb-10 flex flex-col items-center text-center">
