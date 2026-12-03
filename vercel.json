@@ -1,5 +1,6 @@
 {
   "functions": {
+    "api/billing/usage.ts": { "maxDuration": 30 },
     "api/transcribe.ts": { "maxDuration": 300 },
     "api/minutes.ts": { "maxDuration": 300 },
     "api/ask.ts": { "maxDuration": 60 },

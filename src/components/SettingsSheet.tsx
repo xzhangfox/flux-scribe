@@ -1,3 +1,4 @@
+import {BillingPanel} from '../../flux-billing/client';
 import {getPreferences,getServerPreferences,subscribe} from '../../flux-ui/ambient';
 import {useEffect,useState,useSyncExternalStore} from 'react';
 import {Settings} from '../../flux-ui/Settings';
@@ -39,6 +40,6 @@ export function SettingsSheet({auth,onClose,onSignOut}:{auth:Auth;onClose:()=>vo
  return <Settings app="scribe" theme={theme} onTheme={setTheme} onClose={onClose} description={zh?'录音和转录保存在此浏览器；只有执行转录时，才会发送音频。':'Recordings and transcripts stay in this browser. Audio is sent for transcription only when requested.'}>
   <p>{auth?.kind==='user'?auth.account.email:(zh?'访客演示':'Guest demo')}</p>
   <button type="button" onClick={onSignOut}>{auth?.kind==='user'?(zh?'退出登录':'Sign out'):(zh?'登录':'Sign in')}</button>
-  {auth?.kind==='user'&&<Storage zh={zh}/>}
+  <BillingPanel language={zh?'zh':'en'}/>{auth?.kind==='user'&&<Storage zh={zh}/>}
  </Settings>;
 }

@@ -1,4 +1,5 @@
-import { GoogleGenAI } from '@google/genai'
+import {inBilling,publicBilling,BillingError} from '../../flux-billing/ledger.js';
+import { GoogleGenAI } from '../../flux-billing/google.js'
 
 // One model for every call, overridable per deployment. Flash handles
 // audio natively (transcription and speaker separation in one pass) at a
@@ -34,16 +35,16 @@ export async function readJson<T>(req: Request): Promise<T> {
 /** Wraps a handler: HttpErrors become their status, anything else a 502
  *  (the model call failed) — always as `{ error }` JSON. */
 export function handle(fn: (req: Request) => Promise<unknown>) {
-  return async (req: Request): Promise<Response> => {
+  return async (req: Request): Promise<Response> => inBilling('scribe',new URL(req.url).pathname,async()=>{
     try {
-      return Response.json(await fn(req))
+      return Response.json({...await fn(req) as object,...publicBilling()})
     } catch (err) {
-      const status = err instanceof HttpError ? err.status : 502
+      const status = err instanceof HttpError || err instanceof BillingError ? err.status : 502
       const message = err instanceof Error ? err.message : String(err)
       console.error('[scribe]', status, message)
       return Response.json({ error: message }, { status })
     }
-  }
+  });
 }
 
 /** Model text → JSON, tolerating a stray code fence. */

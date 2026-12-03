@@ -1,3 +1,4 @@
+import {bindBillingUser} from '../../flux-billing/ledger.js';
 import { createHash, createHmac, scryptSync, timingSafeEqual } from 'node:crypto'
 import { HttpError } from './gemini.js'
 
@@ -79,6 +80,7 @@ export function readSession(req: Request): Session | null {
 export function requireUser(req: Request): Session {
   const s = readSession(req)
   if (!s) throw new HttpError(401, 'Please sign in to use Flux Scribe.')
+  bindBillingUser(s.uid)
   return s
 }
 
