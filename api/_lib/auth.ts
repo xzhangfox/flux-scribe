@@ -1,5 +1,6 @@
 import { createHash, createHmac, scryptSync, timingSafeEqual } from 'node:crypto'
 import { HttpError } from './gemini.js'
+import { allow, clientIp } from './rateLimit.js'
 
 // Who may spend the Gemini quota. Every AI endpoint calls requireUser()
 // first; there is no other way in.
@@ -79,7 +80,25 @@ export function readSession(req: Request): Session | null {
 export function requireUser(req: Request): Session {
   const s = readSession(req)
   if (!s) throw new HttpError(401, 'Please sign in to use Flux Scribe.')
+  // (taken off SCRIBE_ALLOWED_EMAILS since signing in: out now, not when the cookie runs out)
+  if (!isAllowed(s.email)) throw new HttpError(403, 'This account can no longer use Flux Scribe.')
+  // Every AI endpoint comes through here: a burst and a daily limit per account
+  // (in memory, per server instance). SCRIBE_AI_PER_MINUTE / SCRIBE_AI_PER_DAY.
+  if (!allow(`ai-min:${s.uid}`, limit(process.env.SCRIBE_AI_PER_MINUTE, 20), 60_000) || !allow(`ai-day:${s.uid}`, limit(process.env.SCRIBE_AI_PER_DAY, 400), 86_400_000)) {
+    console.warn(`[scribe] AI limit reached ${JSON.stringify({ uid: s.uid })}`)
+    throw new HttpError(429, 'Too many AI requests — please wait a little and try again.')
+  }
   return s
+}
+
+const limit = (v: string | undefined, fallback: number) => {
+  const n = Math.floor(Number(v))
+  return Number.isFinite(n) && n > 0 ? n : fallback
+}
+
+/** Sign-in attempts: 20 per IP and 10 per email every 15 minutes. */
+export function loginAllowed(req: Request, email: string) {
+  return allow(`login-ip:${clientIp(req.headers)}`, 20, 15 * 60_000) && allow(`login:${email.trim().toLowerCase()}`, 10, 15 * 60_000)
 }
 
 interface FluxUser {
