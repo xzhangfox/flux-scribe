@@ -1,6 +1,6 @@
 {
-  "version": "2026-12-03.1",
-  "creditsPerUsd": 100,
+  "version": "2026-12-21.1",
+  "creditsPerUsd": 1000,
   "rates": {
     "gemini-3-flash-preview": {
       "input": 0.5,

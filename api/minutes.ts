@@ -36,6 +36,7 @@ export const POST = handle(async (req) => {
   requireUser(req)
   const { transcript } = await readJson<{ transcript: string }>(req)
   if (!transcript?.trim()) throw new HttpError(400, 'Transcript is empty.')
+  if (transcript.length > 1_500_000) throw new HttpError(413, 'This transcript is too long for minutes.')
   if (isMock()) return { ...mockMinutes(), usage: { input: 0, output: 0 } }
   const response = await client().models.generateContent({
     model: MODEL,

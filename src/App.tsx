@@ -1,3 +1,4 @@
+import {BillingConsent} from '../flux-billing/client';
 import { useCallback, useEffect, useState } from 'react'
 import { Logo } from './components/Logo'
 import { Library } from './components/Library'
@@ -168,7 +169,7 @@ export default function App() {
 
   return (
     <div className="mx-auto min-h-dvh max-w-6xl px-4 pt-[max(1rem,env(safe-area-inset-top))] sm:px-6">
-      <header className="mb-6 flex items-center justify-between py-2">
+      <BillingConsent active={auth?.kind==='user'}/><header className="mb-6 flex items-center justify-between py-2">
         <button onClick={() => go('/')} className="flex items-center gap-2.5" aria-label="Flux Scribe home">
           <Logo className="h-9 w-9" />
           <span className="text-left leading-tight">

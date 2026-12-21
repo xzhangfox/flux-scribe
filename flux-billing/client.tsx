@@ -1,13 +1,1 @@
-'use client';
-import {useEffect,useState} from 'react';
-type Data={tokens:number;availableTokens:number;reservedTokens:number;calls:{id:string;app:string;feature:string;model:string;state:string;charged_nanos:number;created_at:string;details?:{usage?:{input:number;cached:number;output:number;thinking:number}}}[]};
-export function BillingPanel({language='en'}:{language?:'en'|'zh'}){
- const zh=language==='zh',[data,setData]=useState<Data|null>(null),[message,setMessage]=useState('');
- useEffect(()=>{const controller=new AbortController();fetch('/api/billing/usage',{signal:controller.signal}).then(async r=>{if(!r.ok)throw new Error(r.status===401?'signin':'unavailable');return r.json();}).then(setData).catch(e=>{if(e.name!=='AbortError')setMessage(e.message);});return()=>controller.abort();},[]);
- const format=(n:number)=>Number(n).toLocaleString(zh?'zh-CN':'en-US',{maximumFractionDigits:7});
- const stateLabel=(state:string)=>zh?(({pending:'待核对',reserved:'预算预留',metered:'按用量记录',reconciled:'已对账',rejected:'请求被拒绝'} as Record<string,string>)[state]||state):state;
- return <div><h3>{zh?'AI 用量与余额':'AI usage & balance'}</h3><p><b>100 Flux Tokens = 1 USD</b></p><p className="fx-note">{zh?'按供应商报告的模型用量与官方单价计算，保留小数。账单折扣、工具额度及未知用量通过对账调整。':'Provider-reported model usage at published API rates, with fractional tokens. Invoice discounts, tool allowances and unknown usage are reconciled separately.'}</p>
- {data?<><p>{zh?'可用':'Available'}: <b>{format(data.availableTokens)} FT</b> · ${format(data.availableTokens/100)}</p>{data.reservedTokens>0&&<p className="fx-note">{zh?'处理中／待核对预留':'In progress / pending reconciliation'}: {format(data.reservedTokens)} FT</p>}
- <details><summary>{zh?'最近的消耗记录':'Recent usage receipts'}</summary>{data.calls.length?data.calls.map(c=><details key={c.id} style={{padding:'10px 0',borderBottom:'1px solid #ffffff18'}}><summary>{c.app} · ${format(Number(c.charged_nanos)/1e9)} · {format(Number(c.charged_nanos)/1e7)} FT {['pending','reserved'].includes(c.state)?(zh?'（待核对）':'(pending)'):''}</summary><p className="fx-note">{new Date(c.created_at).toLocaleString(zh?'zh-CN':'en-US')}<br/>{c.model} · {stateLabel(c.state)}</p>{c.details?.usage&&<p className="fx-note">{zh?'输入／缓存／输出／思考':'Input / cached / output / thinking'}: {[c.details.usage.input,c.details.usage.cached,c.details.usage.output,c.details.usage.thinking].map(n=>format(n||0)).join(' / ')}</p>}</details>):<p className="fx-note">{zh?'暂无用量记录':'No usage yet'}</p>}</details></>:<p className="fx-note">{message==='signin'?(zh?'登录后查看余额与记录。':'Sign in to see your balance and receipts.'):message?(zh?'用量暂不可用。':'Usage is temporarily unavailable.'):(zh?'正在读取…':'Loading…')}</p>}
- </div>;
-}
+export { BillingPanel, BillingConsent, POLICY_VERSION } from './policy.js';

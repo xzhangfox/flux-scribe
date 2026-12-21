@@ -3,10 +3,11 @@
  * Sources: https://ai.google.dev/gemini-api/docs/pricing
  * https://platform.claude.com/docs/en/about-claude/pricing
  * Invoice credits, tier discounts and shared tool allowances are reconciled separately. */
-export const PRICE_VERSION = '2026-12-03.1';
-export const CREDITS_PER_USD = 100;
+export const PRICE_VERSION = '2026-12-21.1';
+export const CREDITS_PER_USD = 1000;
 export const nanoUsd = (usd:number) => Math.round(usd * 1e9);
-export const creditsOf = (nanos:number) => nanos / 1e7;
+export const creditsOf = (nanos:number) => nanos / 1e6;
+export const chargedCreditsOf = (nanos:number) => nanos > 0 ? Math.max(1, nanos / 1e6) : 0;
 export type Rate = {input:number;cached:number;output:number;audio?:number;audioCached?:number;write5?:number;write60?:number};
 export const rates:Record<string,Rate>={
  'gemini-3-flash-preview':{input:.5,cached:.05,output:3,audio:1,audioCached:.1},
@@ -48,8 +49,23 @@ export function googleUsage(meta:any,response?:any):Meter|null{
  audioInput:Math.min(input,audio(meta.promptTokensDetails)+audio(meta.toolUsePromptTokensDetails)),audioCached:audio(meta.cacheTokensDetails),write5:0,write60:0,
  searches:response?.candidates?.reduce((sum:number,c:any)=>sum+(c.groundingMetadata?.webSearchQueries?.length||0),0)||0};
 }
+const zeroUsage=():Meter=>({input:0,cached:0,output:0,thinking:0,audioInput:0,audioCached:0,write5:0,write60:0,searches:0});
+/** Google's billing FAQ distinguishes reported usage from billable usage.
+ * https://aistudio.google.com/docs/billing#am-i-charged-for-failed-requests */
+export function googleBillableUsage(response:any,previous?:any,earlierChunks=0):Meter|null{
+ if(response?.promptFeedback?.blockReason&&!response?.candidates?.length)return zeroUsage();
+ const reasons=(response?.candidates||[]).map((c:any)=>c.finishReason).filter(Boolean);
+ const stopped=reasons.some((r:string)=>!['STOP','MAX_TOKENS','CONTINUATION'].includes(r));
+ if(stopped){
+  if(earlierChunks>0)return previous?.usageMetadata?googleUsage(previous.usageMetadata,previous):null;
+  if(reasons.every((r:string)=>r==='SAFETY')){const u=googleUsage(response?.usageMetadata,response);return u?{...u,output:0,thinking:0}:null;}
+  return zeroUsage();
+ }
+ return googleUsage(response?.usageMetadata,response);
+}
 export function anthropicUsage(meta:any):Meter|null{
  if(!meta||typeof meta.input_tokens!=='number'||typeof meta.output_tokens!=='number')return null;
+ if(['input_tokens','output_tokens','cache_read_input_tokens','cache_creation_input_tokens'].some(k=>meta[k]!=null&&(!Number.isFinite(meta[k])||meta[k]<0)))return null;
  const write60=n(meta.cache_creation?.ephemeral_1h_input_tokens),write5=n(meta.cache_creation?.ephemeral_5m_input_tokens)||Math.max(0,n(meta.cache_creation_input_tokens)-write60);
  return {input:n(meta.input_tokens)+n(meta.cache_read_input_tokens)+write5+write60,cached:n(meta.cache_read_input_tokens),output:n(meta.output_tokens),thinking:0,audioInput:0,audioCached:0,write5,write60,searches:n(meta.server_tool_use?.web_search_requests)};
 }

@@ -17,6 +17,7 @@ export const POST = handle(async (req) => {
   requireUser(req)
   const { transcript, messages } = await readJson<Body>(req)
   if (!transcript?.trim()) throw new HttpError(400, 'Transcript is empty.')
+  if (transcript.length > 1_500_000) throw new HttpError(413, 'This transcript is too long to ask about.')
   const history = (messages || []).filter((m) => m && typeof m.content === 'string' && m.content.trim()).slice(-12)
   if (!history.length || history[history.length - 1].role !== 'user') throw new HttpError(400, 'Ask a question first.')
   if (isMock()) return { reply: mockAnswer(history[history.length - 1].content) }

@@ -1,4 +1,4 @@
-import {inBilling,publicBilling,BillingError} from '../../flux-billing/ledger.js';
+import {withBillingRequest,publicBilling,BillingError} from '../../flux-billing/ledger.js';
 import { GoogleGenAI } from '../../flux-billing/google.js'
 
 // One model for every call, overridable per deployment. Flash handles
@@ -35,7 +35,7 @@ export async function readJson<T>(req: Request): Promise<T> {
 /** Wraps a handler: HttpErrors become their status, anything else a 502
  *  (the model call failed) — always as `{ error }` JSON. */
 export function handle(fn: (req: Request) => Promise<unknown>) {
-  return async (req: Request): Promise<Response> => inBilling('scribe',new URL(req.url).pathname,async()=>{
+  return async (req: Request): Promise<Response> => withBillingRequest('scribe',new URL(req.url).pathname,req,async()=>{
     try {
       return Response.json({...await fn(req) as object,...publicBilling()})
     } catch (err) {
