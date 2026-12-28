@@ -38,6 +38,7 @@ interface Body {
 }
 
 const AUDIO_TYPES = ['audio/mpeg', 'audio/mp3', 'audio/aac', 'audio/wav', 'audio/ogg', 'audio/flac', 'audio/aiff']
+const UPLOAD_TYPES = [...AUDIO_TYPES, 'audio/x-wav']
 
 const SCHEMA = {
   type: Type.OBJECT,
@@ -123,10 +124,17 @@ export const POST = handle(async (req) => {
   requireUser(req)
   const body = await readJson<Body>(req)
   if (!body.inline && !body.file) throw new HttpError(400, 'No audio was provided.')
-  const context = (body.context || '').slice(0, 2000)
-  const language = (body.language || '').slice(0, 40)
-  const refs = (body.refs || []).slice(0, 10)
-  if (refs.some((r) => typeof r.data !== 'string' || r.data.length > 600_000 || !AUDIO_TYPES.includes(r.mimeType))) throw new HttpError(400, 'Invalid voice sample.')
+  if (body.inline && (typeof body.inline.data !== 'string' || body.inline.data.length > 6_000_000 || !AUDIO_TYPES.includes(body.inline.mimeType))) throw new HttpError(400, 'Invalid audio.')
+  // (only a file this server's key just uploaded: its own name, on the Gemini Files API)
+  if (body.file && (typeof body.file.name !== 'string' || !/^files\/[\w-]+$/.test(body.file.name) || !UPLOAD_TYPES.includes(body.file.mimeType)))
+    throw new HttpError(400, 'Invalid file reference.')
+  const context = String(body.context || '').slice(0, 2000)
+  const language = String(body.language || '').slice(0, 40)
+  body.speakers = Array.isArray(body.speakers) ? body.speakers.filter((s) => s && typeof s.id === 'string').map((s) => ({ id: s.id.slice(0, 12), name: String(s.name || '').slice(0, 60) })) : []
+  body.previous = Array.isArray(body.previous) ? body.previous.filter((l) => typeof l === 'string') : []
+  if (body.part && !(Number.isInteger(body.part.index) && Number.isInteger(body.part.total) && body.part.total > 0 && body.part.total <= 200 && Number.isFinite(body.part.offset))) throw new HttpError(400, 'Invalid part.')
+  const refs = (Array.isArray(body.refs) ? body.refs : []).slice(0, 10)
+  if (refs.some((r) => !r || typeof r.data !== 'string' || r.data.length > 600_000 || !AUDIO_TYPES.includes(r.mimeType))) throw new HttpError(400, 'Invalid voice sample.')
   if (isMock()) {
     const t = mockTranscript()
     return { ...t, usage: { input: 0, output: 0 } }
@@ -135,9 +143,9 @@ export const POST = handle(async (req) => {
   const ai = client()
   let audio: Part
   if (body.file) {
-    if (!/^files\/[\w-]+$/.test(body.file.name)) throw new HttpError(400, 'Invalid file reference.')
     await waitUntilActive(body.file.name)
-    audio = createPartFromUri(body.file.uri, body.file.mimeType)
+    // (the address is rebuilt from the name, never taken from the request)
+    audio = createPartFromUri(`https://generativelanguage.googleapis.com/v1beta/${body.file.name}`, body.file.mimeType)
   } else {
     audio = { inlineData: { data: body.inline!.data, mimeType: body.inline!.mimeType } }
   }

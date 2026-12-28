@@ -1,9 +1,10 @@
 /* ============ Flux family theme tokens ============
    Same variable names and glass surfaces as Flux (Nutrition), filled with
-   Flux Path's four mineral-derived palettes, so every app in the family
-   switches between the same five looks: Dark Luxury, Zen Nature,
-   Attention, Calm Ocean. Selected via <html data-theme="...">; no
-   attribute = Dark Luxury. */
+   Flux Path's mineral-derived palettes, so every app in the family
+   switches between the same four looks: Depends (the default), Dark
+   Luxury, Zen Nature, Attention. Selected via <html data-theme="...">;
+   no attribute = Dark Luxury. (Calm Ocean was retired: a saved 'ocean'
+   falls back, see index.html.) */
 
 :root {
   /* ---- Dark Luxury: navy × layered gold × bronze ---- */
@@ -73,28 +74,6 @@
     radial-gradient(circle at 86% 74%, rgba(143, 203, 246, 0.14) 0%, rgba(10, 18, 70, 0.62) 60%, rgba(8, 14, 56, 0.8) 100%),
     url('/themes/attention_bg.webp?v=20261207');
   --app-bg-blur: blur(20px);
-}
-
-[data-theme='ocean'] {
-  /* ---- Calm Ocean: blue fluorite — ice blue, mid blue, violet tip, mist ---- */
-  --primary: #59a1d5;
-  --primary-rgb: 89, 161, 213;
-  --grad-1: #2c497b;
-  --grad-2: #b2edfc;
-  --grad-3: #59a1d5;
-  --grad-4: #969bb8;
-  --grad-5: #6973a7;
-  --bg-base: #05090f;
-  --surface-dark: rgba(16, 24, 36, 0.6);
-  --surface-light: rgba(16, 24, 36, 0.78);
-  --surface-border: rgba(178, 237, 252, 0.14);
-  --surface-border-strong: rgba(89, 161, 213, 0.45);
-  --text-main: #eaf6fb;
-  --text-secondary: #969bb8;
-  --app-bg-image: radial-gradient(circle at 82% 10%, rgba(89, 161, 213, 0.22) 0%, rgba(5, 9, 15, 0) 45%),
-    radial-gradient(circle at 16% 88%, rgba(44, 73, 123, 0.4) 0%, rgba(4, 7, 12, 0.6) 60%, rgba(2, 4, 7, 0.8) 100%),
-    url('/themes/ocean_bg.webp?v=20261030');
-  --app-bg-blur: blur(18px);
 }
 
 html {
@@ -171,7 +150,7 @@ html {
   --surface-border: rgba(255, 255, 255, 0.2);
   --surface-border-strong: rgba(255, 255, 255, 0.32);
   --text-main: #f7fbff;
-  --text-secondary: #c3d8ee;
+  --text-secondary: #dcebf9;
   --text-inverse: #06214e;
   --app-bg-image: linear-gradient(#1b6cc0, #4b98d6 55%, #a7d2ef);
   --app-bg-blur: none;
@@ -190,7 +169,15 @@ html {
 
 /* Light text over a moving sky: a soft navy halo keeps it legible. */
 [data-theme='sky'] body {
-  text-shadow: 0 1px 2px rgba(6, 26, 58, 0.4);
+  text-shadow: 0 1px 2px rgba(6, 26, 58, 0.45), 0 0 8px rgba(6, 26, 58, 0.28);
+}
+/* Text straight on the frost at a bright midday (as in Flux Nutrition,
+   2026-12-27): the accent is an ice blue that stands out from the glass,
+   and primary-tinted chips get the cards' navy glass under their tint. */
+[data-theme='sky'] .text-primary { color: #b9ecff; }
+[data-theme='sky'] :is(.bg-primary\/10, .bg-primary\/15, .bg-primary\/25) {
+  background-color: rgba(var(--primary-rgb), 0.16);
+  box-shadow: inset 0 0 0 100vmax rgba(10, 36, 74, 0.32);
 }
 /* …except gradient-filled text, where the halo would show through. */
 [data-theme='sky'] .bg-clip-text,
@@ -221,7 +208,7 @@ html {
   background:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
     linear-gradient(170deg, rgba(var(--frost-rgb, 210, 228, 236), var(--frost-a, 0.2)), rgba(var(--frost-rgb, 210, 228, 236), calc(var(--frost-a, 0.2) * 0.6))),
-    linear-gradient(170deg, rgba(20, 70, 130, 0.12), rgba(14, 48, 100, 0.26));
+    linear-gradient(170deg, rgba(16, 58, 116, 0.42), rgba(12, 40, 88, 0.52));
   -webkit-mask-size: 100% 100%;
   mask-size: 100% 100%;
 }
@@ -235,11 +222,15 @@ html {
    backdrop-filters would stop it. */
 [data-theme='sky'] [class*='backdrop-blur'],
 [data-theme='sky'] .glass-panel,
+[data-theme='sky'] .glass,
+[data-theme='sky'] .glass-strong,
 [data-theme='sky'] .premium-card {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
 [data-theme='sky'] .glass-panel,
+[data-theme='sky'] .glass,
+[data-theme='sky'] .glass-strong,
 [data-theme='sky'] .premium-card {
   background-image: linear-gradient(160deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0) 45%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 10px 30px -14px rgba(6, 26, 58, 0.55);
@@ -250,6 +241,23 @@ html {
   -webkit-backdrop-filter: blur(3px) saturate(1.2);
   backdrop-filter: blur(3px) saturate(1.2);
   box-shadow: inset 0 2px 5px rgba(6, 26, 58, 0.3), inset 0 -1px 0 rgba(255, 255, 255, 0.35);
+}
+/* …tinted navy over whatever colour it has, so text in a window over a
+   bright cloud still reads; solid accent buttons keep their colour. */
+[data-theme='sky'] [data-sky-window]:not(.sky-clear):not(.bg-primary):not(.bg-white) {
+  box-shadow: inset 0 0 0 100vmax rgba(10, 36, 74, 0.26), inset 0 2px 5px rgba(6, 26, 58, 0.3), inset 0 -1px 0 rgba(255, 255, 255, 0.35);
+}
+/* Open windows (.sky-clear, and the round buttons frost.ts picks): no
+   glass at all, only a bright rim and a breath of navy, so the clouds are
+   seen sharp through them and white text in them still reads. */
+[data-theme='sky'] .sky-clear.sky-clear[data-sky-window],
+[data-theme='sky'] [data-sky-clear][data-sky-clear][data-sky-window] {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  background-color: rgba(10, 36, 74, 0.2) !important;
+  background-image: none !important;
+  border-color: rgba(255, 255, 255, 0.5) !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18), inset 0 3px 8px rgba(6, 26, 58, 0.28), 0 10px 26px -14px rgba(6, 26, 58, 0.6);
 }
 [data-theme='sky'] .shiny-text {
   background-image: linear-gradient(to right, #ffffff 20%, var(--primary) 40%, #ffffff 60%, var(--grad-2) 80%);
@@ -266,13 +274,15 @@ html {
 /* Overlays in Depends (sheets, dialogs, detail windows): read over a busy
    screen, so their scrim blurs and dims what's behind, and their panel is
    a far denser azure glass than the cards on a screen (as in Flux). */
-[data-theme='sky'] .fixed.inset-0:is([class*='bg-black/'], [class*='backdrop-blur']) {
+[data-theme='sky'] .fixed.inset-0:is([class*='bg-black/'], [class*='backdrop-blur']),
+[data-theme='sky'] .sheet-root > .sheet-scrim {
   -webkit-backdrop-filter: blur(12px) saturate(1.1);
   backdrop-filter: blur(12px) saturate(1.1);
   background-color: rgba(6, 26, 58, 0.38) !important;
 }
 [data-theme='sky'] .fixed.inset-0:is([class*='bg-black/'], [class*='backdrop-blur']) > :is([class*='rounded'], [class*='glass'], [class*='bg-surface']):not(.absolute),
-[data-theme='sky'] .fixed.inset-0:is([class*='bg-black/'], [class*='backdrop-blur']) .glass-card:not(.glass-card .glass-card) {
+[data-theme='sky'] .fixed.inset-0:is([class*='bg-black/'], [class*='backdrop-blur']) .glass-card:not(.glass-card .glass-card),
+[data-theme='sky'] .sheet-root > .sheet-panel {
   background-color: rgba(10, 34, 70, 0.86) !important;
 }
 
@@ -286,9 +296,16 @@ html {
 html[data-theme='sky'] {
   background-color: var(--sky-edge, rgb(45, 97, 155));
 }
-html[data-theme='sky']:has(.fixed.inset-0:is([class*='bg-black'], [class*='backdrop-blur'])) {
+html[data-theme='sky']:has(.fixed.inset-0:is([class*='bg-black'], [class*='backdrop-blur'], .sheet-root)) {
   background-color: rgb(19, 43, 75);
 }
 [data-theme='sky'] body {
   background: transparent;
 }
+
+/* The meeting's options menu opens over the transcript and the progress
+   card: near-opaque in every theme. */
+.meeting-menu { background-color: rgba(10, 10, 12, 0.94); }
+[data-theme='sky'] .meeting-menu { background-color: rgba(10, 34, 70, 0.94); }
+/* Sheets: a denser panel than the cards on a screen, in every theme. */
+.sheet-panel { background-color: var(--surface-light); }

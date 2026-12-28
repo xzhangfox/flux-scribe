@@ -53,12 +53,22 @@ export async function removeAudio(id: string) {
   return updateMeeting(id, { audioBytes: 0, audioRemoved: true })
 }
 
-export async function updateMeeting(id: string, patch: Partial<Meeting> | ((m: Meeting) => Partial<Meeting>)) {
-  const m = await getMeeting(id)
-  if (!m) return undefined
-  const next = { ...m, ...(typeof patch === 'function' ? patch(m) : patch) }
-  await saveMeeting(next)
-  return next
+// Writes to one meeting run one after another: processing saves a part
+// while the page saves a chat or a rename, and two read-then-write updates
+// that overlapped would each drop the other's change.
+const queues = new Map<string, Promise<unknown>>()
+
+export function updateMeeting(id: string, patch: Partial<Meeting> | ((m: Meeting) => Partial<Meeting>)): Promise<Meeting | undefined> {
+  const run = (queues.get(id) ?? Promise.resolve()).catch(() => {}).then(async () => {
+    const m = await getMeeting(id)
+    if (!m) return undefined
+    const next = { ...m, ...(typeof patch === 'function' ? patch(m) : patch) }
+    await saveMeeting(next)
+    return next
+  })
+  queues.set(id, run)
+  void run.finally(() => queues.get(id) === run && queues.delete(id)).catch(() => {})
+  return run
 }
 
 export async function listMeetings(): Promise<MeetingSummary[]> {

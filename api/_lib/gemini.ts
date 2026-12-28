@@ -39,12 +39,23 @@ export function handle(fn: (req: Request) => Promise<unknown>) {
     try {
       return Response.json({...await fn(req) as object,...publicBilling()})
     } catch (err) {
-      const status = err instanceof HttpError || err instanceof BillingError ? err.status : 502
-      const message = err instanceof Error ? err.message : String(err)
-      console.error('[scribe]', status, message)
+      const known = err instanceof HttpError || err instanceof BillingError
+      const status = known ? err.status : providerStatus(err)
+      const detail = err instanceof Error ? err.message : String(err)
+      console.error('[scribe]', status, detail)
+      // (the model service's own errors can carry request details: the
+      // browser gets a plain sentence, the log keeps the rest)
+      const message = known ? detail : status === 429 ? 'The AI service is busy right now — trying again in a moment usually works.' : 'The AI service failed to answer — please try again.'
       return Response.json({ error: message }, { status })
     }
   });
+}
+
+/** A provider error's own HTTP status when it says one (a busy model is
+ *  429 or 503, worth retrying), else 502. */
+function providerStatus(err: unknown) {
+  const n = Number((err as { status?: unknown })?.status)
+  return n === 429 || n === 503 || n === 504 ? n : 502
 }
 
 /** Model text → JSON, tolerating a stray code fence. */
