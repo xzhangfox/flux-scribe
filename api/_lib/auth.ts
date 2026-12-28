@@ -78,18 +78,26 @@ export function readSession(req: Request): Session | null {
   }
 }
 
-export function requireUser(req: Request): Session {
+/** The signed-in user, for reads that cost nothing (the AI wallet, the
+ *  usage policy): no AI allowance is used up. */
+export function requireSession(req: Request): Session {
   const s = readSession(req)
   if (!s) throw new HttpError(401, 'Please sign in to use Flux Scribe.')
   // (taken off SCRIBE_ALLOWED_EMAILS since signing in: out now, not when the cookie runs out)
   if (!isAllowed(s.email)) throw new HttpError(403, 'This account can no longer use Flux Scribe.')
+  bindBillingUser(s.uid)
+  return s
+}
+
+/** The signed-in user, for an AI call: counts against their limits. */
+export function requireUser(req: Request): Session {
+  const s = requireSession(req)
   // Every AI endpoint comes through here: a burst and a daily limit per account
   // (in memory, per server instance). SCRIBE_AI_PER_MINUTE / SCRIBE_AI_PER_DAY.
   if (!allow(`ai-min:${s.uid}`, limit(process.env.SCRIBE_AI_PER_MINUTE, 20), 60_000) || !allow(`ai-day:${s.uid}`, limit(process.env.SCRIBE_AI_PER_DAY, 400), 86_400_000)) {
     console.warn(`[scribe] AI limit reached ${JSON.stringify({ uid: s.uid })}`)
     throw new HttpError(429, 'Too many AI requests — please wait a little and try again.')
   }
-  bindBillingUser(s.uid)
   return s
 }
 
@@ -154,4 +162,43 @@ export async function verifyFluxLogin(email: string, password: string) {
   if (!user || !ok || user.id === FLUX_GUEST_ID) throw new HttpError(401, 'Email or password is incorrect.')
   if (!isAllowed(user.email)) throw new HttpError(403, "This account doesn't have access to Flux Scribe yet. You can explore the demo as a guest.")
   return { uid: user.id, email: user.email, name: user.name || user.email.split('@')[0] }
+}
+
+/** Whether SUPABASE_JWT_SECRET is this project's (it reproduces the anon
+ *  key's signature). */
+export function jwtSecretStatus(): 'ok' | 'mismatch' | 'missing' {
+  const secret = (process.env.SUPABASE_JWT_SECRET || '').trim().replace(/^["']|["']$/g, '')
+  if (!secret) return 'missing'
+  const [h, b, sig] = FLUX_SUPABASE_KEY.split('.')
+  return createHmac('sha256', secret).update(`${h}.${b}`).digest('base64url') === sig ? 'ok' : 'mismatch'
+}
+
+/** What SUPABASE_SERVICE_ROLE_KEY looks like (never its value). */
+export function serviceRoleStatus(): string {
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY
+  if (!key) return 'missing'
+  try {
+    const claims = JSON.parse(Buffer.from(key.split('.')[1] || '', 'base64url').toString())
+    if (claims.role !== 'service_role') return `wrong key (role ${String(claims.role).slice(0, 20)})`
+    if (claims.ref && !FLUX_SUPABASE_URL.includes(claims.ref)) return 'wrong project'
+    return 'ok'
+  } catch {
+    return key.startsWith('sb_secret_') ? 'ok' : 'not a Supabase key'
+  }
+}
+
+/** Can this server see Flux accounts with the credentials it has? */
+export async function accountsVisible(): Promise<'visible' | 'hidden' | string> {
+  try {
+    const res = await fetch(`${FLUX_SUPABASE_URL}/rest/v1/users?select=id&limit=1`, { headers: { apikey: FLUX_SUPABASE_KEY, Authorization: `Bearer ${serverBearer()}` } })
+    if (!res.ok) return `rejected (${res.status})`
+    return ((await res.json()) as unknown[]).length ? 'visible' : 'hidden'
+  } catch {
+    return 'unreachable'
+  }
+}
+
+export function allowListStatus() {
+  const list = (process.env.SCRIBE_ALLOWED_EMAILS || '').split(',').map((e) => e.trim()).filter(Boolean)
+  return list.includes('*') ? 'every Flux account' : list.length ? `${list.length} account${list.length > 1 ? 's' : ''}` : 'unset (nobody can sign in)'
 }

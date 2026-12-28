@@ -3,7 +3,8 @@ import { Mp3Encoder } from '@breezystack/lamejs'
 // Speech-tuned MP3: 16 kHz mono at 32 kbps (~14 MB per hour). MP3 is one
 // of the audio formats Gemini accepts directly (Chrome's own recorder
 // produces WebM, which it doesn't document), and plays everywhere.
-export const SAMPLE_RATE = 16000
+import { SAMPLE_RATE } from './rate'
+export { SAMPLE_RATE }
 const KBPS = 32
 const BLOCK = 1152
 

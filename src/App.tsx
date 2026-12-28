@@ -1,8 +1,7 @@
 import {BillingConsent} from '../flux-billing/client';
-import { useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { Logo } from './components/Logo'
 import { Library } from './components/Library'
-import { RecorderView } from './components/RecorderView'
 import { ContextSheet } from './components/ContextSheet'
 import { MeetingView } from './components/MeetingView'
 import { SettingsSheet } from './components/SettingsSheet'
@@ -10,13 +9,19 @@ import { IconSettings } from './components/icons'
 import { addMeeting, listMeetings, setDemoLibrary } from './lib/store'
 import { SIGNED_OUT, currentAuth, signOut, type Auth } from './lib/session'
 import { NeedsAccount, SignIn } from './components/SignIn'
-import { onMeetingChange, processMeeting, removeMeeting, resumeAll } from './lib/pipeline'
-import { prepareUpload } from './lib/convert'
+import { estimateParts, onMeetingChange, processMeeting, removeMeeting, resumeAll } from './lib/pipeline'
 import { deleteDraft, draftAudio, listDrafts, type Draft } from './lib/drafts'
 import { indexDuration, indexFrames } from './lib/frames'
 import { askToNotify } from './lib/activity'
 import { keepAwake } from './lib/awake'
+import { isZh, localError, useT } from './lib/i18n'
+import { shortDateTime } from './lib/format'
 import type { MeetingSummary } from './lib/types'
+import { Sheet } from './components/Sheet'
+
+// The recorder (and its MP3 encoder) and the upload converter load when
+// they're first needed, so the library opens without them.
+const RecorderView = lazy(() => import('./components/RecorderView').then((m) => ({ default: m.RecorderView })))
 
 type Route = { name: 'home' } | { name: 'record' } | { name: 'meeting'; id: string }
 
@@ -39,9 +44,11 @@ interface Pending {
   draftId?: string
 }
 
-const stamp = (at = Date.now()) => `Meeting · ${new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`
+// (a title like this is replaced by the minutes' own title once they're written)
+const stamp = (at = Date.now()) => `${isZh() ? '会议' : 'Meeting'} · ${shortDateTime(at)}`
 
 export default function App() {
+  const t = useT()
   const [route, setRoute] = useState<Route>(parseRoute)
   const [meetings, setMeetings] = useState<MeetingSummary[] | null>(null)
   const [drafts, setDrafts] = useState<Draft[]>([])
@@ -155,6 +162,7 @@ export default function App() {
     setError('')
     setConverting(0)
     try {
+      const { prepareUpload } = await import('./lib/convert')
       const { blob, mimeType, durationSec } = await prepareUpload(file, setConverting)
       setPending({ blob, mimeType, durationSec, title: file.name.replace(/\.[^.]+$/, '') || stamp() })
     } catch (e) {
@@ -170,14 +178,14 @@ export default function App() {
   return (
     <div className="mx-auto min-h-dvh max-w-6xl px-4 pt-[max(1rem,env(safe-area-inset-top))] sm:px-6">
       <BillingConsent active={auth?.kind==='user'}/><header className="mb-6 flex items-center justify-between py-2">
-        <button onClick={() => go('/')} className="flex items-center gap-2.5" aria-label="Flux Scribe home">
+        <button onClick={() => go('/')} className="flex items-center gap-2.5 rounded-2xl transition active:scale-95" aria-label={t('Flux Scribe home', 'Flux Scribe 首页')}>
           <Logo className="h-9 w-9" />
           <span className="text-left leading-tight">
             <span className="block text-lg font-bold tracking-tight">Flux Scribe</span>
-            <span className="block text-[9px] font-bold uppercase tracking-[0.25em] text-primary">Meeting intelligence</span>
+            <span className="block text-[9px] font-bold uppercase tracking-[0.25em] text-primary">{t('Meeting intelligence', '会议智能助手')}</span>
           </span>
         </button>
-        <button onClick={() => setSettings(true)} aria-label="Settings" className="glass grid h-10 w-10 place-items-center rounded-full transition hover:border-primary/50 active:scale-95">
+        <button onClick={() => setSettings(true)} aria-label={t('Settings', '设置')} aria-haspopup="dialog" className="glass grid h-10 w-10 place-items-center rounded-full transition hover:border-primary/50 active:scale-95">
           <IconSettings className="h-5 w-5" />
         </button>
       </header>
@@ -208,6 +216,7 @@ export default function App() {
           />
         )}
         {route.name === 'record' && !guest && (
+          <Suspense fallback={<div className="min-h-[70vh]" />}>
           <RecorderView
             onCancel={() => go('/')}
             onDone={(blob, durationSec, draftId) => {
@@ -215,23 +224,34 @@ export default function App() {
               setPending({ blob, mimeType: 'audio/mpeg', durationSec, title: stamp(), draftId })
             }}
           />
+          </Suspense>
         )}
         {route.name === 'meeting' && <MeetingView key={route.id} id={route.id} onBack={() => go('/')} />}
-        {error && route.name === 'home' && <p className="mt-6 text-center text-sm text-danger">{error}</p>}
+        {error && route.name === 'home' && <p role="alert" className="mt-6 text-center text-sm text-danger">{localError(error)}</p>}
       </main>
 
       {converting !== null && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 backdrop-blur-sm">
-          <div className="glass-strong w-72 rounded-3xl p-6 text-center">
-            <p className="font-semibold">Preparing audio… {Math.round(converting * 100)}%</p>
-            <p className="mt-1 text-xs text-muted">On this device — nothing is uploaded yet.</p>
+        <Sheet label={t('Preparing audio', '正在准备音频')}>
+          <div className="pt-6 text-center" role="status">
+            <p className="font-semibold">{t('Preparing audio…', '正在准备音频…')} {Math.round(converting * 100)}%</p>
+            <p className="mt-1 text-xs text-muted">{t('On this device — nothing is uploaded yet.', '在本机处理，还没有上传任何内容。')}</p>
             <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-white/10">
-              <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${Math.round(converting * 100)}%` }} />
+              <div className="h-full rounded-full bg-primary transition-[width] duration-300" style={{ width: `${Math.round(converting * 100)}%` }} />
             </div>
           </div>
-        </div>
+        </Sheet>
       )}
-      {pending && <ContextSheet durationSec={pending.durationSec} defaultTitle={pending.title} onSubmit={create} onDiscard={discard} />}
+      {pending && (
+        <ContextSheet
+          durationSec={pending.durationSec}
+          parts={estimateParts(pending.durationSec, pending.blob.size, pending.mimeType)}
+          defaultTitle={pending.title}
+          onSubmit={create}
+          onDiscard={discard}
+          // (a recording stays in the library as a recovered one; an upload can simply be chosen again)
+          onLater={() => setPending(null)}
+        />
+      )}
       {settings && (
         <SettingsSheet
           auth={auth}

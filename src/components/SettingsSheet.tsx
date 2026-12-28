@@ -37,9 +37,13 @@ function Storage({zh=false}:{zh?:boolean}) {
 
 export function SettingsSheet({auth,onClose,onSignOut}:{auth:Auth;onClose:()=>void;onSignOut:()=>void}){
  const {theme,setTheme}=useTheme(),zh=useSyncExternalStore(subscribe,getPreferences,getServerPreferences).language==='zh';
- return <Settings app="scribe" theme={theme} onTheme={setTheme} onClose={onClose} description={zh?'录音和转录保存在此浏览器；只有执行转录时，才会发送音频。':'Recordings and transcripts stay in this browser. Audio is sent for transcription only when requested.'}>
-  <p>{auth?.kind==='user'?auth.account.email:(zh?'访客演示':'Guest demo')}</p>
-  <button type="button" onClick={onSignOut}>{auth?.kind==='user'?(zh?'退出登录':'Sign out'):(zh?'登录':'Sign in')}</button>
-  <BillingPanel language={zh?'zh':'en'}/>{auth?.kind==='user'&&<Storage zh={zh}/>}
+ const user=auth?.kind==='user';
+ // (the account comes first, outside the folded app options: who's signed in, and the way out)
+ const account=<section><h3>{zh?'账号':'Account'}</h3><div className="glass flex items-center justify-between gap-3 rounded-2xl px-4 py-3">
+  <div className="min-w-0"><p className="truncate text-sm font-semibold">{user?auth.account.name:(zh?'访客演示':'Guest demo')}</p>{user&&<p className="truncate text-[11px] text-muted">{auth.account.email}</p>}</div>
+  <button type="button" onClick={onSignOut} className="shrink-0 rounded-full border border-white/10 px-3 py-1.5 text-[11px] font-bold transition hover:border-primary/50 hover:text-primary active:scale-95">{user?(zh?'退出登录':'Sign out'):(zh?'登录':'Sign in')}</button>
+ </div></section>;
+ return <Settings app="scribe" theme={theme} onTheme={setTheme} onClose={onClose} primary={account} description={zh?'录音和转录保存在此浏览器；只有执行转录时，才会发送音频。':'Recordings and transcripts stay in this browser. Audio is sent for transcription only when requested.'}>
+  <BillingPanel language={zh?'zh':'en'}/>{user&&<Storage zh={zh}/>}
  </Settings>;
 }

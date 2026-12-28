@@ -32,6 +32,10 @@ Rough token use (audio is 32 tokens a second):
   - Higher-bitrate audio and WAV are decoded in pieces and re-encoded to speech MP3 on every core.
   - Other formats (WebM, Ogg, FLAC, Apple Lossless) are decoded whole if they fit in memory.
 
+## Language
+
+Scribe follows the Flux family's language setting (Settings → Language, shared with the other Flux apps): English or 简体中文. Server messages are shown in the chosen language too. The model always reads unnamed speakers as "Speaker 2", so changing the language never changes what it's sent.
+
 ## Storage
 
 - Meetings live only in this browser, in IndexedDB. Text and audio are stored separately, so the list never loads a recording.
@@ -44,6 +48,8 @@ Only signed-in users can reach the AI endpoints, so nobody else can spend the Ge
 
 - **Sign in with a Flux account** (same email and password as Flux). The server checks the credentials and sets a signed, HttpOnly session cookie; every `/api/*` AI call is rejected without it.
 - **`SCRIBE_ALLOWED_EMAILS`** decides which Flux accounts get in (comma-separated, or `*` for all). Unset means nobody — it fails closed. Removing an email takes effect immediately.
+- **Limits.** Each account gets a burst and a daily allowance of AI calls (`SCRIBE_AI_PER_MINUTE`, `SCRIBE_AI_PER_DAY`); reading the AI wallet or accepting the usage policy doesn't use it up. Sign-in is limited per IP and per email.
+- **Checking the setup.** `/api/auth/status` says, without showing any secret, whether this server can see Flux accounts, whether `SUPABASE_JWT_SECRET` / `SUPABASE_SERVICE_ROLE_KEY` are right, who may sign in, and whether the Gemini key and AI billing are configured.
 - **Guests** explore a read-only demo: a fully processed sample meeting with working Q&A, all on the device — no API calls. Their demo library is separate from the real one.
 
 ## Run

@@ -1,8 +1,7 @@
 import { inlineRoom, isTransient, transcribe, writeMinutes, type VoiceSample } from './api'
 import { clock, transcriptText } from './format'
 import { frameAt, frameSeconds, indexDuration, indexFrames, sliceFrames, type FrameIndex } from './frames'
-import { decodeMono16k } from './encode'
-import { SAMPLE_RATE } from './mp3'
+import { SAMPLE_RATE } from './rate'
 import { deleteMeeting, getAudio, getMeeting, removeAudio, updateMeeting } from './store'
 import { notify, setBusy, setIdle } from './activity'
 import type { Job, Meeting, Segment, Speaker, Usage, VoiceRef } from './types'
@@ -180,7 +179,7 @@ export async function processMeeting(id: string) {
     if (!m.minutes) {
       await stage('Writing the minutes')
       const { minutes, usage } = await retrying(() => writeMinutes(transcriptText(m!), signal), signal, (msg) => setLive(id, msg))
-      m = await write((cur) => ({ minutes, title: cur.title.startsWith('Meeting ·') && minutes.title ? minutes.title : cur.title, ...spend(usage)(cur) }))
+      m = await write((cur) => ({ minutes, title: /^(Meeting|会议) · /.test(cur.title) && minutes.title ? minutes.title : cur.title, ...spend(usage)(cur) }))
       title = m.title
     }
     await write({ status: 'ready', stage: undefined, error: undefined })
@@ -211,6 +210,18 @@ async function indexAudio(audio: Blob, mimeType: string): Promise<FrameIndex | n
   } catch {
     return null
   }
+}
+
+/** How many parts a new recording will be transcribed in (as planned
+ *  below, before any cut-off answer adds one), for the sheet that asks for
+ *  its title. */
+export function estimateParts(durationSec: number, bytes: number, mimeType: string) {
+  if (!durationSec || durationSec <= ONE_PASS_MAX && bytes <= inlineRoom()) return 1
+  if (mimeType !== 'audio/mpeg' && mimeType !== 'audio/aac') return 1
+  const perSec = bytes / durationSec
+  const sec = (inlineRoom(MAX_REFS * REF_SEC * perSec) / perSec) * 0.95
+  const max = sec >= PART_MIN_SEC ? Math.min(PART_MAX_SEC, sec) : PART_MAX_SEC
+  return Math.max(2, Math.ceil(durationSec / (max - SEARCH_SEC / 2)))
 }
 
 /** Whether the whole recording rides inline in one request. */
@@ -246,6 +257,8 @@ async function quietestNear(audio: Blob, ix: FrameIndex, t: number) {
   const from = frameAt(ix, t - SEARCH_SEC)
   const to = frameAt(ix, t + SEARCH_SEC)
   try {
+    // (the decoder loads with the encoder, only for recordings long enough to cut)
+    const { decodeMono16k } = await import('./encode')
     const pcm = await decodeMono16k(await sliceFrames(audio, ix, from, to).arrayBuffer())
     const bin = SAMPLE_RATE / 10 // 100 ms
     const energy: number[] = []
@@ -317,10 +330,16 @@ const sleep = (ms: number, signal: AbortSignal) =>
     signal.addEventListener('abort', () => (clearTimeout(t), resolve()), { once: true })
   })
 
-/** Resolves when the page is on screen and online again. */
+/** A phone or tablet: it pauses web pages in the background, so a
+ *  request there waits for the page to be back on screen. A computer keeps
+ *  a background tab working, and simply retries. */
+const pausesInBackground = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches && navigator.maxTouchPoints > 0
+const canWork = () => navigator.onLine !== false && (!document.hidden || !pausesInBackground())
+
+/** Resolves when the page can work again (online, and on screen on a phone). */
 function back(signal: AbortSignal) {
   return new Promise<void>((resolve) => {
-    const ok = () => !document.hidden && navigator.onLine !== false
+    const ok = canWork
     if (ok()) return resolve()
     const on = () => {
       if (!ok() && !signal.aborted) return
@@ -335,6 +354,9 @@ function back(signal: AbortSignal) {
 }
 
 const RETRY_MS = [2000, 8000, 30000, 60000, 120000]
+/** Server answers that won't change by waiting: AI billing not set up on
+ *  the server, or the request itself refused. */
+const permanent = (e: unknown) => e instanceof Error && /not configured|No model request was sent/i.test(e.message)
 
 /** Retries network failures and busy servers: waiting for the page to come
  *  back if it's in the background or offline (a phone pauses background
@@ -346,8 +368,8 @@ async function retrying<T>(fn: () => Promise<T>, signal: AbortSignal, say: (msg:
       return await fn()
     } catch (e) {
       if (signal.aborted) throw new Cancelled()
-      if (!isTransient(e)) throw e
-      if (document.hidden || navigator.onLine === false) {
+      if (!isTransient(e) || permanent(e)) throw e
+      if (!canWork()) {
         say('Paused — waiting to come back online')
         await back(signal)
         continue
